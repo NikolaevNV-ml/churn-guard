@@ -1,0 +1,97 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "churn-guard"
+version = "1.0.0"
+description = "Прогноз оттока абонентов с оптимизацией порога по прибыли и мониторингом дрейфа"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "NikolaevNV-ml" }]
+keywords = ["machine-learning", "churn", "lightgbm", "mlops", "fastapi"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research",
+]
+
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "pyarrow>=12.0",
+    "scikit-learn>=1.3",
+    "lightgbm>=4.0",
+    "scipy>=1.10",
+    "optuna>=3.4",
+    "joblib>=1.3",
+    "pyyaml>=6.0",
+    "matplotlib>=3.7",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "pydantic>=2.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "httpx>=0.26",
+    "ruff>=0.5",
+    "mypy>=1.8",
+    "pre-commit>=3.6",
+]
+tracking = ["mlflow>=2.10"]
+
+[project.scripts]
+churn-guard = "churn_guard.cli:main"
+
+[project.urls]
+Repository = "https://github.com/NikolaevNV-ml/churn-guard"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF", "ARG", "PTH"]
+ignore = [
+    "RUF001", # кириллица в строках — это осознанный выбор языка комментариев
+    "RUF002",
+    "RUF003",
+    "B008",   # Depends() в сигнатуре — идиома FastAPI
+    # X для матрицы признаков и y для таргета — конвенция scikit-learn.
+    # Переименовать их в snake_case значит поссориться со всей экосистемой,
+    # поэтому правило отключено осознанно, а не потому что «мешало».
+    "N803",
+    "N806",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# `y` в сигнатуре fit() обязателен по контракту sklearn, даже когда не нужен
+"src/churn_guard/features/build.py" = ["ARG002"]
+# Обработчики CLI принимают единый (args, cfg), часть команд args не читает
+"src/churn_guard/cli.py" = ["ARG001"]
+"tests/*" = ["ARG001", "ARG002"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = ["slow: тесты, требующие полного обучения"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = false
+disallow_untyped_defs = false
+files = ["src"]
+
+[tool.coverage.run]
+source = ["src/churn_guard"]
+omit = ["*/cli.py"]

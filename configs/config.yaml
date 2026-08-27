@@ -1,0 +1,91 @@
+seed: 42
+
+data:
+  dir: data
+  raw_file: churn_reference.parquet
+  current_file: churn_current.parquet
+  n_rows: 30000
+  base_rate: 0.18
+  target: churn
+  id_column: customer_id
+  time_column: snapshot_date
+  # Последние oot_fraction наблюдений по времени -> out-of-time тест.
+  # Внутри train последние valid_fraction -> валидация (калибровка + порог).
+  oot_fraction: 0.2
+  valid_fraction: 0.2
+
+features:
+  numeric:
+    - tenure_months
+    - monthly_charges
+    - total_charges
+    - support_calls_3m
+    - late_payments_12m
+    - avg_download_gb
+    - num_services
+    - age
+  categorical:
+    - contract_type
+    - payment_method
+    - internet_service
+    - region
+    - has_tech_support
+    - has_online_security
+    - has_streaming
+  rare_category_threshold: 0.01
+
+model:
+  name: lightgbm # lightgbm | logreg
+  # Параметры получены прогоном `make train-tuned` (30 трайлов Optuna),
+  # а не подобраны на глаз. Много деревьев с малым learning_rate и
+  # сильной регуляризацией: выборка небольшая (~19k строк, 18% позитивов),
+  # дефолтный LightGBM на ней заметно переобучается.
+  params:
+    n_estimators: 700
+    learning_rate: 0.0122
+    num_leaves: 19
+    max_depth: -1
+    min_child_samples: 43
+    subsample: 0.836
+    subsample_freq: 1
+    colsample_bytree: 0.51
+    reg_lambda: 7.5
+    reg_alpha: 0.0046
+
+tuning:
+  enabled: false
+  n_trials: 30
+  timeout: 600
+  cv_folds: 5
+  metric: average_precision
+
+calibration:
+  enabled: true
+  # sigmoid (Platt), а не isotonic — вывод из замера, отчёт печатает таблицу.
+  # Платт строго монотонен, поэтому ROC-AUC и PR-AUC не меняются вообще.
+  # Изотоническая регрессия монотонна лишь нестрого: она склеивает соседние
+  # скоры в ступеньки, из-за связок PR-AUC падает на ~0.025, а Brier при этом
+  # не выигрывает. На 4800 строках валидации изотонике просто мало данных.
+  method: sigmoid # sigmoid | isotonic
+
+# Экономика retention-кампании. Порог классификации подбирается так,
+# чтобы максимизировать ожидаемую прибыль, а не F1.
+business:
+  customer_ltv: 900.0
+  offer_cost: 60.0
+  offer_success_rate: 0.35
+
+drift:
+  psi_warning: 0.1
+  psi_alert: 0.25
+  n_bins: 10
+
+paths:
+  artifacts: artifacts
+  models: artifacts/models
+  reports: artifacts/reports
+
+tracking:
+  backend: auto # auto | mlflow | json
+  experiment: churn-guard
+  uri: artifacts/mlruns

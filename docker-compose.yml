@@ -1,0 +1,22 @@
+services:
+  api:
+    build: .
+    image: churn-guard:latest
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_PATH: /app/artifacts/models/model.joblib
+    volumes:
+      # Модель обучается на хосте и подкладывается в контейнер:
+      # тяжёлое обучение не должно жить в образе сервиса.
+      - ./artifacts:/app/artifacts:ro
+    restart: unless-stopped
+
+  trainer:
+    build: .
+    image: churn-guard:latest
+    profiles: ["training"]
+    command: ["python", "-m", "churn_guard.cli", "train"]
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
